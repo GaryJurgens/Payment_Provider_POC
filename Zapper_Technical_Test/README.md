@@ -97,7 +97,7 @@ Integration tests run against a real PostgreSQL in a throw-away schema that is d
 
 - `POST /api/payments` `{ "customerId", "subMerchantId", "amount", "appPaymentId" }` (amount in cents, `appPaymentId` a GUID)
 - `GET /api/payments/{paymentId}` and by app payment id (see Swagger/endpoint classes in `Payments.Api`)
-- `GET` daily summary (`Payments.Api/Endpoints/Reports`)
+- `GET /api/reports/daily-summary?date=YYYY-MM-DD` (defaults to today UTC when `date` is omitted; grouped by sub-merchant and currency)
 - Callbacks: `POST /api/callbacks/payment-advice` (Basic), `POST /api/callbacks/switch` (`x-signature`)
 - `GET /health`
 

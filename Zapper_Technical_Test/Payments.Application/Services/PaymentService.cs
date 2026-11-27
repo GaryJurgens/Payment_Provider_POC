@@ -316,8 +316,12 @@ namespace Zapper_Technical_Test.Payments.Application.Services
             PaymentStatus previous,
             CancellationToken cancellationToken)
         {
+            var eventAmount = payment.Status == PaymentStatus.Approved
+                ? (payment.AuthorisedAmount ?? payment.Amount)
+                : payment.Amount;
+
             await _paymentRepository.AddPaymentEventAsync(
-                PaymentEventFactory.Create(payment, eventType, previous, payment.Amount),
+                PaymentEventFactory.Create(payment, eventType, previous, eventAmount),
                 cancellationToken);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
@@ -330,7 +334,7 @@ namespace Zapper_Technical_Test.Payments.Application.Services
             var changed = payment.TryTransition(target);
             if (changed && approved)
             {
-                payment.AuthorisedAmount = payment.Amount;
+                payment.AuthorisedAmount ??= payment.Amount;
             }
             return changed;
         }

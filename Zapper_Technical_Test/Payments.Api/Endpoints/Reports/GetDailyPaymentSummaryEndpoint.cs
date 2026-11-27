@@ -22,7 +22,11 @@ namespace Zapper_Technical_Test.Payments.Api.Endpoints.Reports
 
         public override async Task HandleAsync(GetDailyPaymentSummaryRequestDto req, CancellationToken ct)
         {
-            var response = await _summaryService.GetSummaryAsync(req.Date, ct);
+            var date = req.Date == default
+                ? DateOnly.FromDateTime(DateTime.UtcNow)
+                : req.Date;
+
+            var response = await _summaryService.GetSummaryAsync(date, ct);
             await Send.OkAsync(response, ct);
         }
     }

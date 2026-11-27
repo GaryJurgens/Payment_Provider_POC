@@ -193,8 +193,12 @@ namespace Zapper_Technical_Test.Payments.Application.Services
             PaymentStatus previous,
             CancellationToken ct)
         {
+            var eventAmount = payment.Status == PaymentStatus.Approved
+                ? (payment.AuthorisedAmount ?? payment.Amount)
+                : payment.Amount;
+
             await _paymentRepository.AddPaymentEventAsync(
-                PaymentEventFactory.Create(payment, eventType, previous, payment.Amount, "rttq|" + payment.AcmeTransactionId),
+                PaymentEventFactory.Create(payment, eventType, previous, eventAmount, "rttq|" + payment.AcmeTransactionId),
                 ct);
             await _unitOfWork.SaveChangesAsync(ct);
         }
