@@ -96,6 +96,7 @@ namespace Zapper_Technical_Test.Payments.Application.Services
 
             try
             {
+                using var _ = AcmeAuditScope.Begin(payment.PaymentId);
                 var acmeResponse = await _acmePayService.SubmitPaymentAsync(
                     acmeRequest, cancellationToken);
 
@@ -107,7 +108,16 @@ namespace Zapper_Technical_Test.Payments.Application.Services
                 _logger.LogWarning(ex,
                     "Acme timed out for payment {PaymentId} (TransactionID {TransactionId}); outcome unknown",
                     payment.PaymentId, payment.AcmeTransactionId);
-                return await MarkUnknownAsync(payment, cancellationToken);
+                return await MarkUnknownAsync(payment);
+            }
+            catch (OperationCanceledException ex)
+            {
+                // Caller disconnected or host shutdown forced cancellation while Acme call was in flight.
+                // Because the request may have reached Acme, mark Unknown using a bounded persistence token.
+                _logger.LogWarning(ex,
+                    "Payment {PaymentId} (TransactionID {TransactionId}) was cancelled while awaiting Acme; outcome unknown",
+                    payment.PaymentId, payment.AcmeTransactionId);
+                return await MarkUnknownAsync(payment);
             }
             catch (AcmeCircuitOpenException ex)
             {
@@ -115,14 +125,14 @@ namespace Zapper_Technical_Test.Payments.Application.Services
                 _logger.LogError(
                     "Acme circuit is open; payment {PaymentId} not submitted (retry in {Seconds:F0}s)",
                     payment.PaymentId, ex.RetryAfter.TotalSeconds);
-                return await RejectAsync(payment, "E50", "Acme is unavailable (circuit open)", cancellationToken);
+                return await RejectAsync(payment, "E50", "Acme is unavailable (circuit open)");
             }
             catch (AcmeApiException ex) when ((int)ex.StatusCode >= 500)
             {
                 _logger.LogWarning(ex,
                     "Acme gateway error {Status} for payment {PaymentId}; outcome unknown",
                     (int)ex.StatusCode, payment.PaymentId);
-                return await MarkUnknownAsync(payment, cancellationToken);
+                return await MarkUnknownAsync(payment);
             }
             catch (AcmeApiException ex) when (ex.StatusCode == HttpStatusCode.Conflict)
             {
@@ -130,7 +140,7 @@ namespace Zapper_Technical_Test.Payments.Application.Services
                 _logger.LogError(ex,
                     "Acme reports RRN {Rrn} already in use (payment {PaymentId}): {Body}",
                     payment.RetrievalReferenceNumber, payment.PaymentId, ex.ResponseBody);
-                return await RejectAsync(payment, "E09", "Retrieval Reference Number already in use", cancellationToken);
+                return await RejectAsync(payment, "E09", "Retrieval Reference Number already in use");
             }
             catch (AcmeApiException ex)
             {
@@ -142,14 +152,15 @@ namespace Zapper_Technical_Test.Payments.Application.Services
                 _logger.LogError(ex,
                     "Acme rejected payment {PaymentId} with HTTP {Status}: {Body}",
                     payment.PaymentId, (int)ex.StatusCode, ex.ResponseBody);
-                return await RejectAsync(payment, code, ex.Message, cancellationToken);
+                return await RejectAsync(payment, code, ex.Message);
             }
 
-            // 8. Record the Acme response. Acme has already answered, so a failure here
-            //    must not lose the fact: the payment stays Pending/Processing in the
-            //    database and the reconciler resolves it via RTTQ.
+            // 8. Record the Acme response. Acme has already answered, so use a bounded non-abortable
+            //    persistence token (5s) so client disconnect / shutdown does not drop the commit;
+            //    if DB persistence still fails, the payment stays Pending/Processing for the reconciler.
             try
             {
+                using var persistCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
                 var previous = payment.Status;
                 var stillProcessing = payment.Status == PaymentStatus.Processing;
                 var changed = stillProcessing
@@ -158,7 +169,7 @@ namespace Zapper_Technical_Test.Payments.Application.Services
                     payment,
                     changed ? PaymentEventTypes.AcmeResponse : PaymentEventTypes.AcmeResponse + PaymentEventTypes.IgnoredSuffix,
                     previous,
-                    cancellationToken);
+                    persistCts.Token);
 
                 if (!changed)
                 {
@@ -173,7 +184,7 @@ namespace Zapper_Technical_Test.Payments.Application.Services
 
                 return MapToResponse(payment);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex)
             {
                 _logger.LogCritical(ex,
                     "Failed to record Acme result for payment {PaymentId} (TransactionID {TransactionId}, code {Code}); reconciler will resolve it",
@@ -183,14 +194,14 @@ namespace Zapper_Technical_Test.Payments.Application.Services
             }
         }
 
-        private async Task<CreatePaymentResponseDto> MarkUnknownAsync(
-            Payment payment, CancellationToken cancellationToken)
+        private async Task<CreatePaymentResponseDto> MarkUnknownAsync(Payment payment)
         {
             try
             {
-                await MarkAsync(payment, PaymentStatus.Unknown, PaymentEventTypes.AcmeTimeout, cancellationToken);
+                using var persistCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                await MarkAsync(payment, PaymentStatus.Unknown, PaymentEventTypes.AcmeTimeout, persistCts.Token);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex)
             {
                 // Still Pending in the database; the reconciler also picks up stale Pending payments.
                 _logger.LogError(ex, "Could not mark payment {PaymentId} as Unknown", payment.PaymentId);
@@ -201,16 +212,17 @@ namespace Zapper_Technical_Test.Payments.Application.Services
         }
 
         private async Task<CreatePaymentResponseDto> RejectAsync(
-            Payment payment, string code, string description, CancellationToken cancellationToken)
+            Payment payment, string code, string description)
         {
             payment.AcmeResponseCode = code;
             payment.AcmeResponseDescription = description;
 
             try
             {
-                await MarkAsync(payment, PaymentStatus.Declined, PaymentEventTypes.AcmeResponse, cancellationToken);
+                using var persistCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                await MarkAsync(payment, PaymentStatus.Declined, PaymentEventTypes.AcmeResponse, persistCts.Token);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex)
             {
                 _logger.LogError(ex, "Could not record rejection of payment {PaymentId}", payment.PaymentId);
                 _unitOfWork.ClearTracking();

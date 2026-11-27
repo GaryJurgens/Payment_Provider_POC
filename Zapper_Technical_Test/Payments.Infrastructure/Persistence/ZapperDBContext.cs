@@ -12,6 +12,8 @@ namespace Zapper_Technical_Test.Payments.Infrastructure.Persistence
 
         public DbSet<AcmeRequestLog> AcmeRequestLogs => Set<AcmeRequestLog>();
 
+        public DbSet<ApplicationLog> ApplicationLogs => Set<ApplicationLog>();
+
         public DbSet<Customer> Customers => Set<Customer>();
 
         public DbSet<Notification> Notifications => Set<Notification>();
@@ -36,6 +38,23 @@ namespace Zapper_Technical_Test.Payments.Infrastructure.Persistence
                 entity.HasOne<Payment>()
                     .WithMany()
                     .HasForeignKey(x => x.PaymentId);
+            });
+
+            modelBuilder.Entity<ApplicationLog>(entity =>
+            {
+                entity.HasKey(x => x.ApplicationLogId);
+                entity.Property(x => x.ApplicationLogId).ValueGeneratedOnAdd();
+                entity.Property(x => x.Level).HasMaxLength(20);
+                entity.Property(x => x.Category).HasMaxLength(200);
+                entity.Property(x => x.TraceId).HasMaxLength(64);
+                entity.Property(x => x.RequestMethod).HasMaxLength(16);
+                entity.Property(x => x.RequestPath).HasMaxLength(300);
+
+                entity.HasIndex(x => x.TimestampUtc);
+                entity.HasIndex(x => x.Level);
+                entity.HasIndex(x => x.Category);
+                entity.HasIndex(x => x.PaymentId);
+                entity.HasIndex(x => x.TraceId);
             });
 
             modelBuilder.Entity<Customer>(entity =>

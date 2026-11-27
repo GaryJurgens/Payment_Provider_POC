@@ -47,9 +47,51 @@ Integration tests run against a real PostgreSQL in a throw-away schema that is d
 | `Acme__BaseUrl`, `Acme__MerchantId`, `Acme__ApiKey`, `Acme__TimeoutSeconds` | Acme client |
 | `AcmeCallbacks__AdviceUsername` / `AdvicePassword` | Basic auth for Payment Advice |
 | `AcmeCallbacks__SwitchSecret` | HMAC secret for the Transaction Status webhook |
-| `Database__InitialiseOnStartup` | `false` in production (use migrations) |
+| `Database__InitialiseOnStartup` | `false` in `appsettings.Production.json` (disables demo seeding) |
+| `Database__MigrateOnStartup` | `true` to apply EF Core migrations on startup (default `false`) |
+| `AwsSecretsManager__Region` | AWS region (optional on EC2; defaults to IMDSv2 / `AWS_REGION`) |
+| `AwsSecretsManager__SecretId` | Secret name/ARN (or comma-separated list) with JSON config keys |
+| `AwsSecretsManager__RdsSecretId` | Optional AWS RDS-managed secret mapped to `ConnectionStrings:Default` |
+| `AwsSecretsManager__RdsDatabaseName` | Optional DB name override when using `RdsSecretId` |
+| `AwsSecretsManager__ReloadIntervalMinutes` | Background secret refresh interval in minutes (`0` = startup only) |
+| `Shutdown__TimeoutSeconds`, `__DrainGraceSeconds`, `__RejectNewRequestsDuringShutdown`, `__RetryAfterSeconds` | Soft/hard shutdown draining and 503 rejection during drain |
+| `DatabaseLogging__Enabled`, `__MinimumLevel`, `__BatchSize`, `__FlushIntervalMilliseconds`, `__QueueCapacity` | Batched persistence of structured logs to PostgreSQL `ApplicationLogs` |
 | `Acme__MaxRequestsPerSecond`, `Acme__Max429Retries`, `Acme__MaxRetryAfterSeconds` | Outbound rate limit and 429 handling |
 | `Reconciliation__Enabled`, `__IntervalSeconds`, `__StaleAfterSeconds`, `__NotFoundGraceMinutes` | Stale payment reconciler |
+
+## Deploy on AWS EC2 with AWS Secrets Manager
+
+1. **Create the secret in AWS Secrets Manager** (e.g. `zapper/prod/payments`) with JSON keys (either nested or `__`-delimited):
+
+   ```json
+   {
+     "ConnectionStrings__Default": "Host=<rds-endpoint>;Port=5432;Database=zapper_payments;Username=<user>;Password=<password>;SSL Mode=Require",
+     "Acme__BaseUrl": "https://api.acmepay.example.com",
+     "Acme__MerchantId": "<merchant-guid>",
+     "Acme__ApiKey": "<acme-bearer-token>",
+     "AcmeCallbacks__AdviceUsername": "<advice-user>",
+     "AcmeCallbacks__AdvicePassword": "<advice-password>",
+     "AcmeCallbacks__SwitchSecret": "<hmac-secret>"
+   }
+   ```
+
+   Alternatively, set `AwsSecretsManager__RdsSecretId` to an RDS-managed secret and `AwsSecretsManager__RdsDatabaseName` to build `ConnectionStrings:Default` with `SSL Mode=Require` automatically.
+
+2. **Attach an IAM Instance Profile** to the EC2 instance using [`deploy/ec2/iam-secrets-policy.json`](deploy/ec2/iam-secrets-policy.json) (no static AWS keys required; credentials and region are resolved from IMDSv2).
+3. **Run migrations** (`dotnet ef database update` from CI/CD or set `Database__MigrateOnStartup=true`).
+4. **Run the service** behind an ALB or Nginx reverse proxy (`X-Forwarded-For` / `X-Forwarded-Proto` are enabled):
+   - **systemd**: publish with `dotnet publish -c Release -o /opt/zapper-payments` and install [`deploy/ec2/zapper-payments.service`](deploy/ec2/zapper-payments.service).
+   - **Docker on EC2**:
+     ```bash
+     docker run -d -p 8080:8080 \
+       -e ASPNETCORE_ENVIRONMENT=Production \
+       -e AwsSecretsManager__Region=af-south-1 \
+       -e AwsSecretsManager__SecretId=zapper/prod/payments \
+       zapper-payments
+     ```
+   - Point ALB / health checks at `/health` (DB readiness; immediately returns `503` when draining) or `/health/live` (process liveness).
+   - **Soft vs hard shutdown**: on `SIGTERM`, `/health` returns `503`, new non-health requests fail fast with `503` (`Retry-After` + `Connection: close`), and in-flight requests drain for up to `Shutdown__TimeoutSeconds` (default `35s`). On forced/hard shutdown (timeout expiry or `SIGKILL`), any in-flight payment was already persisted as `Pending`/`Unknown` before calling Acme and is reconciled on restart by `StalePaymentReconciler` via RTTQ.
+   - **Database audit & diagnostic logging**: outbound Acme `Payment` and `Rttq` calls (payloads, message IDs, HTTP status, latency, errors) are persisted to `AcmeRequestLogs`; structured application, request, rejected callback (`401`/`400`/`404`), and shutdown logs are batched asynchronously into `ApplicationLogs` with secret redaction.
 
 ## API
 

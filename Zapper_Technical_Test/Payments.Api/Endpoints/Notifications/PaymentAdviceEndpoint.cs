@@ -17,14 +17,17 @@ namespace Zapper_Technical_Test.Payments.Api.Endpoints.Notifications
     public sealed class PaymentAdviceEndpoint : Endpoint<AcmePaymentAdviceDto>
     {
         private readonly IPaymentNotificationService _notificationService;
-        private readonly AcmeCallbackOptions _options;
+        private readonly IOptionsMonitor<AcmeCallbackOptions> _options;
+        private readonly ILogger<PaymentAdviceEndpoint> _logger;
 
         public PaymentAdviceEndpoint(
             IPaymentNotificationService notificationService,
-            IOptions<AcmeCallbackOptions> options)
+            IOptionsMonitor<AcmeCallbackOptions> options,
+            ILogger<PaymentAdviceEndpoint> logger)
         {
             _notificationService = notificationService;
-            _options = options.Value;
+            _options = options;
+            _logger = logger;
         }
 
         public override void Configure()
@@ -35,11 +38,15 @@ namespace Zapper_Technical_Test.Payments.Api.Endpoints.Notifications
 
         public override async Task HandleAsync(AcmePaymentAdviceDto req, CancellationToken ct)
         {
+            var options = _options.CurrentValue;
             if (!CallbackAuthenticator.IsValidBasicAuth(
                     HttpContext.Request.Headers.Authorization.ToString(),
-                    _options.AdviceUsername,
-                    _options.AdvicePassword))
+                    options.AdviceUsername,
+                    options.AdvicePassword))
             {
+                _logger.LogWarning(
+                    "Payment Advice rejected (401 Unauthorized) for TransactionID {TransactionId} RRN {Rrn}",
+                    req.TransactionID, req.RetrievalReferenceNumber);
                 await Send.UnauthorizedAsync(ct);
                 return;
             }
@@ -53,11 +60,17 @@ namespace Zapper_Technical_Test.Payments.Api.Endpoints.Notifications
             }
             catch (ArgumentException ex)
             {
+                _logger.LogWarning(ex,
+                    "Payment Advice rejected (400 Bad Request) for TransactionID {TransactionId}: {Reason}",
+                    req.TransactionID, ex.Message);
                 AddError(ex.Message);
                 await Send.ErrorsAsync(400, ct); // malformed: a retry will not help
             }
             catch (PaymentNotFoundException)
             {
+                _logger.LogWarning(
+                    "Payment Advice deferred (404 Not Found) for TransactionID {TransactionId} RRN {Rrn}; Acme will retry",
+                    req.TransactionID, req.RetrievalReferenceNumber);
                 await Send.NotFoundAsync(ct); // non-200 so Acme retries
             }
         }

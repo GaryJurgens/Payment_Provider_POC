@@ -19,8 +19,9 @@ public static class RequestLoggingExtensions
             {
                 var status = context.Response.StatusCode;
                 var level = status >= 500 ? LogLevel.Error : status >= 400 ? LogLevel.Warning : LogLevel.Information;
-                logger.Log(level, "{Method} {Path} -> {Status} in {ElapsedMs}ms",
-                    context.Request.Method, context.Request.Path, status, stopwatch.ElapsedMilliseconds);
+                var traceId = Activity.Current?.TraceId.ToString() ?? context.TraceIdentifier;
+                logger.Log(level, "{Method} {Path} -> {Status} in {ElapsedMs}ms (TraceId {TraceId})",
+                    context.Request.Method, context.Request.Path.Value ?? "/", status, stopwatch.ElapsedMilliseconds, traceId);
             }
         });
 }

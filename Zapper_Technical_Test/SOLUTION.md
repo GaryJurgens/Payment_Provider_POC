@@ -75,5 +75,5 @@ Implements `POST /api/payment`, RTTQ, Payment Advice (Basic auth, resent up to 3
 
 ## 8. Known gaps / next steps
 - Rate limiter and circuit breaker are per instance, not shared across tasks.
-- `AcmeRequestLogs` table exists but request/response audit is currently via structured logs only.
-- Schema is created with `EnsureCreated`; EF migrations are the production path.
+- Outbound Acme request/response audit logs are persisted to `AcmeRequestLogs`, and structured application/request/callback diagnostics are batched asynchronously into `ApplicationLogs`.
+- EF migrations (`Migrations/`) are included for production (`Database__MigrateOnStartup=true` or CI/CD step); `EnsureCreated` remains available for local Docker demo seeding.

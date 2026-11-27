@@ -1,8 +1,12 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using System.Net.Http.Headers;
 using Zapper_Technical_Test.Payments.Application.Interfaces;
 using Zapper_Technical_Test.Payments.Application.Services;
 using Zapper_Technical_Test.Payments.Infrastructure.AcmePay;
+using Zapper_Technical_Test.Payments.Infrastructure.Hosting;
+using Zapper_Technical_Test.Payments.Infrastructure.Logging;
 using Zapper_Technical_Test.Payments.Infrastructure.Persistence;
 using Zapper_Technical_Test.Payments.Infrastructure.Repositories;
 
@@ -20,17 +24,30 @@ namespace Zapper_Technical_Test.Payments.Infrastructure.DependencyInjection
                 configuration.GetSection(AcmeCallbackOptions.SectionName));
             services.Configure<ReconciliationOptions>(
                 configuration.GetSection(ReconciliationOptions.SectionName));
+            services.Configure<ShutdownOptions>(
+                configuration.GetSection(ShutdownOptions.SectionName));
+            services.Configure<DatabaseLoggingOptions>(
+                configuration.GetSection(DatabaseLoggingOptions.SectionName));
 
+            services.AddSingleton<DatabaseLogSink>();
+            services.AddSingleton<ILoggerProvider, DatabaseLoggerProvider>();
+            services.AddHostedService<DatabaseLogFlushHostedService>();
+
+            services.AddSingleton<InFlightRequestTracker>();
             services.AddSingleton<AcmeRateLimiter>();
             services.AddTransient<AcmeRateLimitingHandler>();
 
-            services.AddDbContext<ZapperDBContext>(options =>
-                options.UseNpgsql(configuration.GetConnectionString("Default")));
+            services.AddDbContext<ZapperDBContext>((serviceProvider, options) =>
+            {
+                var config = serviceProvider.GetRequiredService<IConfiguration>();
+                options.UseNpgsql(config.GetConnectionString("Default"));
+            });
 
             services.AddScoped<IPaymentRepository, PaymentRepository>();
             services.AddScoped<ICustomerRepository, CustomerRepository>();
             services.AddScoped<ISubMerchantRepository, SubMerchantRepository>();
             services.AddScoped<IPaymentNotificationRepository, PaymentNotificationRepository>();
+            services.AddSingleton<IAcmeRequestLogWriter, EfAcmeRequestLogWriter>();
             services.AddScoped<IUnitOfWork, EfUnitOfWork>();
 
             services.AddScoped<IPaymentService, PaymentService>();
@@ -38,6 +55,7 @@ namespace Zapper_Technical_Test.Payments.Infrastructure.DependencyInjection
             services.AddScoped<IPaymentNotificationService, PaymentNotificationService>();
             services.AddScoped<IDailyPaymentSummaryService, DailyPaymentSummaryService>();
             services.AddScoped<IPaymentReconciliationService, PaymentReconciliationService>();
+            services.AddHostedService<GracefulShutdownHostedService>();
             services.AddHostedService<StalePaymentReconciler>();
 
             services.AddSingleton(TimeProvider.System);
@@ -47,16 +65,17 @@ namespace Zapper_Technical_Test.Payments.Infrastructure.DependencyInjection
             services.AddScoped<IAcmePayService>(sp =>
                 new CircuitBreakingAcmePayService(
                     sp.GetRequiredService<AcmePayService>(),
-                    sp.GetRequiredService<AcmeCircuitBreaker>()));
+                    sp.GetRequiredService<AcmeCircuitBreaker>(),
+                    sp.GetRequiredService<IAcmeRequestLogWriter>()));
 
             services.AddHttpClient<AcmePayService>(
                 (serviceProvider, client) =>
                 {
-                    var options = configuration
-                        .GetSection(AcmePayOptions.SectionName)
-                        .Get<AcmePayOptions>();
+                    var options = serviceProvider
+                        .GetRequiredService<IOptionsMonitor<AcmePayOptions>>()
+                        .CurrentValue;
 
-                    if (options is null || string.IsNullOrWhiteSpace(options.BaseUrl))
+                    if (string.IsNullOrWhiteSpace(options.BaseUrl))
                     {
                         throw new InvalidOperationException("Acme BaseUrl is not configured.");
                     }
@@ -67,8 +86,11 @@ namespace Zapper_Technical_Test.Payments.Infrastructure.DependencyInjection
                         new MediaTypeWithQualityHeaderValue("application/json"));
 
                     // Acme API authentication: bearer token.
-                    client.DefaultRequestHeaders.Authorization =
-                        new AuthenticationHeaderValue("Bearer", options.ApiKey);
+                    if (!string.IsNullOrWhiteSpace(options.ApiKey))
+                    {
+                        client.DefaultRequestHeaders.Authorization =
+                            new AuthenticationHeaderValue("Bearer", options.ApiKey);
+                    }
 
                     // Timeout is enforced by AcmePayService so it can be told apart
                     // from caller cancellation.

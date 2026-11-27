@@ -71,6 +71,7 @@ namespace Zapper_Technical_Test.Payments.Application.Services
 
             try
             {
+                using var _ = AcmeAuditScope.Begin(payment.PaymentId);
                 var rttq = await _acmePayService.QueryTransactionAsync(
                     payment.AcmeTransactionId.ToString(), cancellationToken);
 

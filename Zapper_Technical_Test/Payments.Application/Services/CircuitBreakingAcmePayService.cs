@@ -14,27 +14,59 @@ namespace Zapper_Technical_Test.Payments.Application.Services
     {
         private readonly IAcmePayService _inner;
         private readonly AcmeCircuitBreaker _breaker;
+        private readonly IAcmeRequestLogWriter? _auditWriter;
 
-        public CircuitBreakingAcmePayService(IAcmePayService inner, AcmeCircuitBreaker breaker)
+        public CircuitBreakingAcmePayService(
+            IAcmePayService inner,
+            AcmeCircuitBreaker breaker,
+            IAcmeRequestLogWriter? auditWriter = null)
         {
             _inner = inner;
             _breaker = breaker;
+            _auditWriter = auditWriter;
         }
 
         public Task<AcmePaymentResponseDto> SubmitPaymentAsync(
             AcmePaymentRequestDto request,
             CancellationToken cancellationToken) =>
-            ExecuteAsync(() => _inner.SubmitPaymentAsync(request, cancellationToken));
+            ExecuteAsync(
+                () => _inner.SubmitPaymentAsync(request, cancellationToken),
+                "Payment",
+                request.PaymentRequest.TransactionID,
+                request.MessageHeader.MessageID);
 
         public Task<AcmeRttqResponseDto?> QueryTransactionAsync(
             string transactionId,
             CancellationToken cancellationToken) =>
-            ExecuteAsync(() => _inner.QueryTransactionAsync(transactionId, cancellationToken));
+            ExecuteAsync(
+                () => _inner.QueryTransactionAsync(transactionId, cancellationToken),
+                "Rttq",
+                transactionId,
+                transactionId);
 
-        private async Task<T> ExecuteAsync<T>(Func<Task<T>> call)
+        private async Task<T> ExecuteAsync<T>(
+            Func<Task<T>> call,
+            string requestType,
+            string transactionId,
+            string requestMessageId)
         {
             if (!_breaker.TryAcquire(out var retryIn))
             {
+                if (_auditWriter is not null)
+                {
+                    await _auditWriter.WriteAsync(new AcmeRequestAuditEntry(
+                        AcmeAuditScope.CurrentPaymentId,
+                        transactionId,
+                        requestType,
+                        requestMessageId,
+                        null,
+                        null,
+                        null,
+                        null,
+                        $"Acme circuit breaker is open; retry after {retryIn.TotalSeconds:F0}s.",
+                        0));
+                }
+
                 throw new AcmeCircuitOpenException(retryIn);
             }
 

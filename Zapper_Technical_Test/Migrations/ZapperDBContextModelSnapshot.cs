@@ -67,6 +67,70 @@ namespace Zapper_Technical_Test.Migrations
                     b.ToTable("AcmeRequestLogs");
                 });
 
+            modelBuilder.Entity("Zapper_Technical_Test.Payments.Infrastructure.Domain.Entities.ApplicationLog", b =>
+                {
+                    b.Property<long>("ApplicationLogId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("ApplicationLogId"));
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("EventId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Exception")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Level")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("PaymentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PropertiesJson")
+                        .HasColumnType("text");
+
+                    b.Property<string>("RequestMethod")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("RequestPath")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTime>("TimestampUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TraceId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("ApplicationLogId");
+
+                    b.HasIndex("Category");
+
+                    b.HasIndex("Level");
+
+                    b.HasIndex("PaymentId");
+
+                    b.HasIndex("TimestampUtc");
+
+                    b.HasIndex("TraceId");
+
+                    b.ToTable("ApplicationLogs");
+                });
+
             modelBuilder.Entity("Zapper_Technical_Test.Payments.Infrastructure.Domain.Entities.Customer", b =>
                 {
                     b.Property<Guid>("CustomerId")
