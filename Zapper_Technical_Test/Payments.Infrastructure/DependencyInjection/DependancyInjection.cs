@@ -1,10 +1,12 @@
-﻿using System.Net.Http.Headers;
+﻿using Microsoft.EntityFrameworkCore;
+using System.Net.Http.Headers;
 using Zapper_Technical_Test.Payments.Application.Interfaces;
 using Zapper_Technical_Test.Payments.Application.Services;
 using Zapper_Technical_Test.Payments.Infrastructure.AcmePay;
+using Zapper_Technical_Test.Payments.Infrastructure.Persistence;
+using Zapper_Technical_Test.Payments.Infrastructure.Repositories;
 
 namespace Zapper_Technical_Test.Payments.Infrastructure.DependencyInjection
-
 {
     public static class DependencyInjection
     {
@@ -13,32 +15,74 @@ namespace Zapper_Technical_Test.Payments.Infrastructure.DependencyInjection
             IConfiguration configuration)
         {
             services.Configure<AcmePayOptions>(
-                configuration.GetSection(
-                    AcmePayOptions.SectionName));
+                configuration.GetSection(AcmePayOptions.SectionName));
+            services.Configure<AcmeCallbackOptions>(
+                configuration.GetSection(AcmeCallbackOptions.SectionName));
+            services.Configure<ReconciliationOptions>(
+                configuration.GetSection(ReconciliationOptions.SectionName));
 
-            services.AddHttpClient<IAcmePayService, AcmePayService>(
+            services.AddSingleton<AcmeRateLimiter>();
+            services.AddTransient<AcmeRateLimitingHandler>();
+
+            services.AddDbContext<ZapperDBContext>(options =>
+                options.UseNpgsql(configuration.GetConnectionString("Default")));
+
+            services.AddScoped<IPaymentRepository, PaymentRepository>();
+            services.AddScoped<ICustomerRepository, CustomerRepository>();
+            services.AddScoped<ISubMerchantRepository, SubMerchantRepository>();
+            services.AddScoped<IPaymentNotificationRepository, PaymentNotificationRepository>();
+            services.AddScoped<IUnitOfWork, EfUnitOfWork>();
+
+            services.AddScoped<IPaymentService, PaymentService>();
+            services.AddScoped<IPaymentStatusService, PaymentStatusService>();
+            services.AddScoped<IPaymentNotificationService, PaymentNotificationService>();
+            services.AddScoped<IDailyPaymentSummaryService, DailyPaymentSummaryService>();
+            services.AddScoped<IPaymentReconciliationService, PaymentReconciliationService>();
+            services.AddHostedService<StalePaymentReconciler>();
+
+            services.AddSingleton(TimeProvider.System);
+            services.AddSingleton<AcmeCircuitBreaker>();
+
+            // IAcmePayService = circuit breaker decorating the typed HttpClient service.
+            services.AddScoped<IAcmePayService>(sp =>
+                new CircuitBreakingAcmePayService(
+                    sp.GetRequiredService<AcmePayService>(),
+                    sp.GetRequiredService<AcmeCircuitBreaker>()));
+
+            services.AddHttpClient<AcmePayService>(
                 (serviceProvider, client) =>
                 {
                     var options = configuration
                         .GetSection(AcmePayOptions.SectionName)
                         .Get<AcmePayOptions>();
 
-                    if (options is null ||
-                        string.IsNullOrWhiteSpace(options.BaseUrl))
+                    if (options is null || string.IsNullOrWhiteSpace(options.BaseUrl))
                     {
-                        throw new InvalidOperationException(
-                            "Acme BaseUrl is not configured.");
+                        throw new InvalidOperationException("Acme BaseUrl is not configured.");
                     }
 
-                    client.BaseAddress =
-                        new Uri(options.BaseUrl);
+                    client.BaseAddress = new Uri(options.BaseUrl);
 
                     client.DefaultRequestHeaders.Accept.Add(
-                        new MediaTypeWithQualityHeaderValue(
-                            "application/json"));
+                        new MediaTypeWithQualityHeaderValue("application/json"));
 
-                    client.Timeout =
-                        Timeout.InfiniteTimeSpan;
+                    // Acme API authentication: bearer token.
+                    client.DefaultRequestHeaders.Authorization =
+                        new AuthenticationHeaderValue("Bearer", options.ApiKey);
+
+                    // Timeout is enforced by AcmePayService so it can be told apart
+                    // from caller cancellation.
+                    client.Timeout = Timeout.InfiniteTimeSpan;
+                })
+                .AddHttpMessageHandler<AcmeRateLimitingHandler>()
+                // Pooled, bounded connections: Acme allows 20 req/s and closes idle
+                // connections after 60s, so recycle ours sooner and cap concurrency.
+                .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+                {
+                    PooledConnectionIdleTimeout = TimeSpan.FromSeconds(45),
+                    PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+                    MaxConnectionsPerServer = 50,
+                    ConnectTimeout = TimeSpan.FromSeconds(5)
                 });
 
             return services;

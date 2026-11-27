@@ -46,8 +46,12 @@ namespace Zapper_Technical_Test.Payments.Infrastructure.Persistence
             modelBuilder.Entity<Notification>(entity =>
             {
                 entity.HasKey(x => x.NotificationId);
-                entity.HasIndex(x => x.ExternalEventId);
+                entity.Property(x => x.ExternalEventId).HasMaxLength(300);
                 entity.HasIndex(x => x.PaymentId);
+
+                // Idempotency: transactionUUID (Switch) or the derived Advice key.
+                // Also protects against concurrent duplicate deliveries.
+                entity.HasIndex(x => x.ExternalEventId).IsUnique();
 
                 entity.HasOne<Payment>()
                     .WithMany()
@@ -57,11 +61,18 @@ namespace Zapper_Technical_Test.Payments.Infrastructure.Persistence
             modelBuilder.Entity<Payment>(entity =>
             {
                 entity.HasKey(x => x.PaymentId);
-                entity.HasIndex(x => x.AppPaymentId);
+                entity.Property(x => x.OrderNumber).HasMaxLength(50);
+                entity.Property(x => x.RetrievalReferenceNumber).HasMaxLength(12);
+                entity.Property(x => x.Version).IsConcurrencyToken();
+
+                // Duplicate request protection.
+                entity.HasIndex(x => x.AppPaymentId).IsUnique();
+                // RRN must be unique across the Acme account.
+                entity.HasIndex(x => x.RetrievalReferenceNumber).IsUnique();
+                entity.HasIndex(x => x.AcmeTransactionId).IsUnique();
                 entity.HasIndex(x => x.CustomerId);
                 entity.HasIndex(x => x.SubMerchantId);
                 entity.HasIndex(x => x.StoredCardId);
-                entity.HasIndex(x => x.AcmeTransactionId);
 
                 entity.HasOne(x => x.Customer)
                     .WithMany(x => x.Payments)
@@ -81,6 +92,7 @@ namespace Zapper_Technical_Test.Payments.Infrastructure.Persistence
                 entity.HasKey(x => x.PayemntEventId);
                 entity.HasIndex(x => x.PaymentId);
                 entity.HasIndex(x => x.ExternalEventId);
+                entity.HasIndex(x => x.EventDateTimeUtc);
 
                 entity.HasOne(x => x.Payment)
                     .WithMany(x => x.Events)
@@ -101,11 +113,6 @@ namespace Zapper_Technical_Test.Payments.Infrastructure.Persistence
             {
                 entity.HasKey(x => x.SubMerchantId);
             });
-            modelBuilder.Entity<Notification>(entity =>
-            {
-                entity.HasIndex(x => x.ProviderEventId)
-                    .IsUnique();
-            }); // This protects against concurrent duplicate deliveries.
         }
     }
 }

@@ -12,7 +12,12 @@
 
         public long Amount { get; init; }
 
+        /// <summary>Total refunded so far; the original Amount is never reduced.</summary>
+        public long RefundedAmount { get; init; }
+
         public string CurrencyCode { get; init; } = "ZAR";
+
+        public string? ResponseCode { get; init; }
 
         public DateTime CreatedAtUtc { get; init; }
 

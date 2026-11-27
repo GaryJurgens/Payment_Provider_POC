@@ -8,5 +8,8 @@
 
         Task SaveChangesAsync(
             CancellationToken cancellationToken);
+
+        /// <summary>Discards tracked entities after a failed save.</summary>
+        void ClearTracking();
     }
 }
