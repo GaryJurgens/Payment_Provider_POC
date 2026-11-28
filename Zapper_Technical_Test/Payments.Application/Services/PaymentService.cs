@@ -87,7 +87,7 @@ namespace Zapper_Technical_Test.Payments.Application.Services
             }
 
             // 6-7. Build and submit the Acme request.
-            var acmeRequest = BuildAcmeRequest(payment, customer, storedCard, subMerchant);
+            var acmeRequest = BuildAcmeRequest(payment, customer, storedCard, subMerchant, request.Channel);
 
             _logger.LogInformation(
                 "Submitting payment {PaymentId} to Acme: TransactionID {TransactionId}, RRN {Rrn}, amount {Amount} {Currency}",
@@ -381,15 +381,20 @@ namespace Zapper_Technical_Test.Payments.Application.Services
             Payment payment,
             Customer customer,
             StoredCard storedCard,
-            SubMerchant subMerchant)
+            SubMerchant subMerchant,
+            string? channel = null)
         {
+            var resolvedChannel = string.IsNullOrWhiteSpace(channel) ? "App" : channel.Trim();
+            if (resolvedChannel is not ("App" or "Web" or "POS"))
+                throw new ArgumentException("Channel must be App, Web, or POS.");
+
             return new AcmePaymentRequestDto
             {
                 MessageHeader = new AcmeMessageHeaderDto
                 {
                     MessageDateTime = AcmeTime.NowSast(),
                     MessageID = Medo.Uuid7.NewGuid().ToString(),
-                    Channel = "App"
+                    Channel = resolvedChannel
                 },
                 PaymentRequest = new AcmePaymentRequestBodyDto
                 {

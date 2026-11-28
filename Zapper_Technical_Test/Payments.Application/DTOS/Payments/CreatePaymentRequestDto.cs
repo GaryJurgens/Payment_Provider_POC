@@ -11,5 +11,7 @@
         public long Amount { get; init; }
 
         public string AppPaymentId { get; init; } = string.Empty;
+
+        public string? Channel { get; init; }
     }
 }

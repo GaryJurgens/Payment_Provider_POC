@@ -25,8 +25,8 @@ var app = builder.Build();
 
 var cfg = app.Configuration;
 string apiKey = cfg["ACME_API_KEY"] ?? "sk_test_local";
-string adviceUrl = cfg["ACME_ADVICE_URL"] ?? "http://localhost:5000/api/callbacks/payment-advice";
-string webhookUrl = cfg["ACME_WEBHOOK_URL"] ?? "http://localhost:5000/api/callbacks/switch";
+string adviceUrl = cfg["ACME_ADVICE_URL"] ?? "http://localhost:5050/api/callbacks/payment-advice";
+string webhookUrl = cfg["ACME_WEBHOOK_URL"] ?? "http://localhost:5050/api/callbacks/switch";
 string adviceUser = cfg["ACME_ADVICE_USERNAME"] ?? "acme";
 string advicePass = cfg["ACME_ADVICE_PASSWORD"] ?? "acme-pass";
 string webhookSecret = cfg["ACME_WEBHOOK_SECRET"] ?? "k7Qf2mZr9XpL4vNcA8sTgH3wYbE6dJ5u";

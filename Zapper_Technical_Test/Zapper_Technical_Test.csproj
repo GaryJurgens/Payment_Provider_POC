@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
@@ -25,18 +25,23 @@
     </PackageReference>
     <PackageReference Include="Microsoft.VisualStudio.Azure.Containers.Tools.Targets" Version="1.24.2-preview.1" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.11" />
+    <PackageReference Include="xunit.v3" Version="4.0.3" />
   </ItemGroup>
 
   <!-- Stub and tests are separate projects living in sub-folders. -->
   <ItemGroup>
     <Compile Remove="AcmeStub\**" />
     <Compile Remove="Payments.Tests\**" />
+    <Compile Remove="Payments.LiveTests\**" />
     <Content Remove="AcmeStub\**" />
     <Content Remove="Payments.Tests\**" />
+    <Content Remove="Payments.LiveTests\**" />
     <EmbeddedResource Remove="AcmeStub\**" />
     <EmbeddedResource Remove="Payments.Tests\**" />
+    <EmbeddedResource Remove="Payments.LiveTests\**" />
     <None Remove="AcmeStub\**" />
     <None Remove="Payments.Tests\**" />
+    <None Remove="Payments.LiveTests\**" />
   </ItemGroup>
 
   <ItemGroup>
