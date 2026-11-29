@@ -18,7 +18,7 @@ Payment processing and Acme API integration.
 
 
 
-FastEndpoints and application services.
+API Endpoints and application services.
 
 
 
@@ -46,7 +46,7 @@ The implementation follows the assignment requirements and the Acme API specific
 
 
 
-Assignment and Design
+**Assignment and Design**
 
 
 
@@ -58,11 +58,11 @@ The solution was developed using a component-based approach. Each component was 
 
 
 
-Technical Walkthrough
+**Technical Walkthrough**
 
 
 
-Loom recording:
+**Loom recording:**
 
 
 
@@ -84,19 +84,27 @@ Please review the following materials in order:
 
 
 
+Read AI\_Code\_Use\_Rational.pdf for the rationale behind the AI-assisted development approach.
+
+
+
+Read Design\_Rational\_Readme.pdf for the design rationale and implementation decisions.
+
+
+
+
+
 Open the Zapper Technical Test folder.
+
+
+
+
 
 
 
 Read SOLUTION.md for the solution overview, architecture, implementation, and technical decisions.
 
 
-
-Read AI\_Code\_Use\_Rational.pdf for the rationale behind the AI-assisted development approach.
-
-
-
-Read Design\_Rational\_Readme.pdf for the design rationale and implementation decisions.
 
 
 
@@ -110,7 +118,7 @@ The assignment and its technical specification remain the authoritative referenc
 
 
 
-Running the Project
+**Running the Project**
 
 
 
