@@ -56,7 +56,7 @@ The `AcmeStub` supports payment requests, RTTQ, Payment Advice, and signed Switc
 
 ## 6. Resilience
 
-- Limit Acme requests to 20 per second across all service instances.
+- Limit Acme requests to 20 per second per process. For multiple service tasks, use a shared account-wide limiter or allocate per-task budgets that keep total traffic below Acme's limit.
 - Retry 429 responses only when allowed. Honour `Retry-After` and reuse the same `TransactionID`.
 - Use `StalePaymentReconciler` to resolve old `Pending`, `Processing`, and `Unknown` payments through RTTQ.
 - Use a circuit breaker for repeated timeouts, transport errors, and 5xx responses.
@@ -66,14 +66,13 @@ The `AcmeStub` supports payment requests, RTTQ, Payment Advice, and signed Switc
 
 ## 7. AWS deployment
 
-- Store the container image in ECR.
-- Run the service on ECS Fargate behind an Application Load Balancer.
-- Use private subnets and RDS PostgreSQL Multi-AZ.
-- Expose callback routes through the ALB and WAF.
-- Store secrets in AWS Secrets Manager or Systems Manager Parameter Store.
-- Scale ECS tasks using CPU and request count.
-- Use CloudWatch logs and metrics. Add health checks, traces, and alarms.
-- Configure graceful shutdown so ECS can drain requests.
+- **Recommended deployment:** build the API image and store it in Amazon ECR; run it as an ECS Fargate service behind an Application Load Balancer (ALB). Keep tasks and Amazon RDS for PostgreSQL in private subnets, use Multi-AZ RDS for production availability, and expose only the ALB publicly. Route Acme's callback endpoints through the ALB with TLS and AWS WAF.
+- **Configuration and secrets:** keep connection strings, Acme API credentials, and callback credentials in AWS Secrets Manager. Give the ECS task role least-privilege access to the relevant secret ARNs; use the task execution role for image pulls and log delivery. Do not put static AWS credentials in the container. `AwsSecretsManager__SecretId` loads the JSON configuration and the AWS SDK obtains credentials from the task role.
+- **Database changes:** run EF Core migrations from CI/CD before deploying the new task revision. Keep `Database:MigrateOnStartup` and `Database:InitialiseOnStartup` disabled in production; demo seeding is for local development.
+- **Scaling and health:** scale ECS tasks using CPU/memory and request volume, with bounds based on the RDS connection budget. The current Acme limiter is process-local; before scaling to multiple tasks, use a shared account-wide limiter or allocate a safe per-task budget under Acme's account-level rate limit. Configure ALB checks against `/health`; use `/health/live` for process liveness. Publish container logs and application metrics to CloudWatch, with alarms for task failures, elevated 5xx/latency, Acme timeouts and 429s, circuit-breaker openings, stale-payment reconciliation, and database health. Add distributed tracing (for example, OpenTelemetry exported to AWS X-Ray) when operating beyond the assignment.
+- **Shutdown:** configure the ECS stop timeout to exceed the app's drain window. On `SIGTERM`, the service marks itself as draining, rejects new non-health requests, and allows in-flight requests to finish. Payments persisted as pending or unknown can be reconciled with Acme RTTQ after restart.
+
+**Other AWS options:** ECS on EC2 uses the same service model with customer-managed compute and can improve utilization or provide instance-level control. EC2 running Docker or the included systemd unit is a simpler alternative for a small deployment, but requires you to manage patching, capacity, and high availability. EKS is appropriate when the organization already standardizes on Kubernetes, but adds cluster and workload operations that are not needed for this service. In each option, retain private RDS access, workload IAM roles, managed secrets, deployment-time migrations, and a public TLS-protected callback ingress.
 
 ## 8. AI workflow and validation
 

@@ -97,7 +97,10 @@ if (migrateOnStartup || initialiseOnStartup)
                 await db.Database.MigrateAsync();
             }
 
-           
+            if (initialiseOnStartup)
+            {
+                await SeedData.InitialiseAsync(db);
+            }
 
             break;
         }
