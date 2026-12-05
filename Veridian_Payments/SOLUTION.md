@@ -1,8 +1,9 @@
 # Solution
 
-This project began as a technical assignment. I have developed it into a
-detailed portfolio example that demonstrates how I approach payment-system
-requirements, architecture, validation, failure handling, and testing.
+This is a self-directed portfolio proof of concept (POC), developed from a
+technical payment-integration brief. I use it to demonstrate how I turn
+requirements into an architecture, validate payment flows, handle failure, and
+test the important edge cases.
 
 It models a payment integration for **Veridian Pay**, a fictional company,
 using the fictional **Acme Pay** provider. A merchant application creates
@@ -34,8 +35,9 @@ The repository also contains two longer documents:
 - [`AI_Code_Use_Rationale.md`](../docs/AI_Code_Use_Rationale.md) explains the
   AI-assisted development approach.
 
-The project brief (my own requirements list) and the Acme API specification
-are the source of truth for behaviour.
+The original project brief and Acme API specification define the scenario and
+provider contract. The implementation is a portfolio exercise, not a claim
+that Veridian Pay or Acme Pay is a real product.
 
 ## 1. Requirements and implementation
 
@@ -78,8 +80,11 @@ The solution uses three layers in one web project:
   repositories, configuration, logging, and hosting services.
 
 FastEndpoints keeps each HTTP operation in a focused endpoint. The endpoint
-handles HTTP concerns and passes the business work to an application service.
-This keeps payment rules out of the transport layer.
+maps an HTTP request to an application service and maps its result to an HTTP
+response. This keeps payment rules out of the transport layer and makes route
+contracts easy to locate. The trade-off is one endpoint class per use case;
+that explicit structure is useful for this small API and avoids growing a
+large controller with mixed responsibilities.
 
 ### Main endpoints
 
@@ -107,7 +112,8 @@ The order can improve database index locality compared with fully random UUID
 version 4 values.
 
 UUID version 7 also works well when several service instances create IDs at the
-same time. No central number service is needed.
+same time. No central number service is needed. Its time component gives an
+approximate ordering, not a strict ordering across machines or events.
 
 UUID version 7 does not provide business idempotency. It does not decide which
 payment event is correct. The database handles those rules with:
@@ -214,6 +220,22 @@ payment when several notifications arrive together.
 
 Invalid callback credentials return HTTP 401. A callback for an unknown payment
 returns HTTP 404.
+
+### Why Payment Advice and Switch are separate
+
+Payment Advice reports the outcome of the original payment request. Switch
+reports later financial events, such as a reversal or refund. Those events have
+their own transaction UUID and are correlated to the original payment by its
+retrieval reference number. Keeping the two callback contracts separate
+preserves their different meanings and validation rules.
+
+The Switch path verifies an HMAC signature over the exact raw request body,
+then checks approval, currency, event type, and whether the current payment
+state permits the reversal or refund. A unique external event ID and a
+database transaction prevent duplicate delivery from applying the same change
+twice. This matters because a callback can arrive more than once or out of
+order. A reversal may also arrive while the original payment is still in
+flight, so the state rules explicitly allow that provider-reported correction.
 
 ## 7. Data model and reporting
 
@@ -322,9 +344,10 @@ concurrent use. The implementation uses several controls.
 
 ### Rate limiting
 
-The Acme client uses a token-bucket rate limiter. The default limit is 20
-requests per second per process. Requests wait in a bounded queue instead of
-creating unlimited work.
+The Acme client uses a token-bucket rate limiter. The configured default is 18
+requests per second per process, below the provider's stated 20 requests per
+second account limit. Requests wait in a bounded queue instead of creating
+unlimited work.
 
 The handler handles HTTP 429 responses. HTTP 429 means too many requests. The
 handler:
@@ -334,6 +357,11 @@ handler:
 3. Retries within a fixed limit.
 4. Reuses the same transaction ID.
 
+The handler uses at most three retries by default and caps a single
+`Retry-After` wait at five seconds. A 429 response indicates that the provider
+rejected that request for capacity reasons; the retry remains bounded and uses
+the same transaction identity. Before production, the provider's idempotency
+contract must be verified rather than inferred from the identifier alone.
 The current limiter is process-local. A production deployment with several
 tasks must use a shared account-wide limit or assign each task a safe share of
 the total limit.
@@ -576,7 +604,10 @@ The review process found and corrected several issues:
 
 ## 13. Validation
 
-I validated the implementation against the project brief and the Acme API specification.
+I validated the implementation against the original project brief and the
+Acme API specification. The goal of this portfolio exercise is to show the
+review and problem-solving process, not to present AI output as production
+evidence.
 
 The tests cover:
 

@@ -200,4 +200,31 @@ public class PaymentServiceTests
         Assert.Equal(PaymentStatus.Unknown.ToString(), result.Status);
         _payments.Verify(r => r.AddAsync(It.Is<Payment>(p => p.Status == PaymentStatus.Unknown), It.IsAny<CancellationToken>()), Times.Once);
     }
+
+    [Fact]
+    public async Task CreatePaymentAsync_InvalidChannel_RejectsBeforePersistingOrSubmitting()
+    {
+        var sut = CreateSut();
+
+        await Assert.ThrowsAsync<ArgumentException>(() => sut.CreatePaymentAsync(
+            new CreatePaymentRequestDto
+            {
+                AppPaymentId = Guid.NewGuid().ToString(),
+                CustomerId = Guid.NewGuid(),
+                SubMerchantId = Guid.NewGuid(),
+                Amount = 1999,
+                Channel = "Mobile"
+            },
+            CancellationToken.None));
+
+        _payments.Verify(
+            r => r.AddAsync(It.IsAny<Payment>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        _acme.Verify(
+            a => a.SubmitPaymentAsync(It.IsAny<AcmePaymentRequestDto>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        _uow.Verify(
+            u => u.SaveChangesAsync(It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
 }

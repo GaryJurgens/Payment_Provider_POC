@@ -1,7 +1,8 @@
 # AI-Assisted Development: Rationale
 
 This note explains how I used AI while building the Veridian Payments
-portfolio project. AI was an assistant. It did not replace design or review.
+portfolio proof of concept. AI assisted implementation and analysis; it did
+not replace engineering decisions, validation, or review.
 
 ## 1. Methodology
 
@@ -9,7 +10,8 @@ I built the project in small, defined tasks. Each task covered one component
 or functional area. For each task I:
 
 1. Defined the task and its requirements.
-2. Supplied the project brief and the Acme API specification.
+2. Supplied the original payment-integration brief and the Acme API
+   specification.
 3. Implemented the component inside the existing project structure.
 4. Reviewed the result against the specification.
 5. Corrected any deviations.
@@ -65,4 +67,5 @@ I kept the final technical decisions and integration under my control.
 
 AI helped me work faster. Defined tasks, specification-driven components, and
 technical review kept me responsible for the architecture, code quality, and
-system behaviour.
+system behaviour. The value shown here is the review and problem-solving
+process, not the use of a particular model or tool.
