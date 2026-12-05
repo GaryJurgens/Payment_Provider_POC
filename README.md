@@ -1,3 +1,16 @@
+
+## Further reading
+
+1. [`Veridian_Payments/SOLUTION.md`](Veridian_Payments/SOLUTION.md) describes
+   the requirements, architecture, payment flow, testing, and operational
+   trade-offs.
+2. [`docs/Design_Rationale.md`](docs/Design_Rationale.md) explains the main
+   design decisions and their risks.
+3. [`docs/AI_Code_Use_Rationale.md`](docs/AI_Code_Use_Rationale.md) explains
+   the AI-assisted workflow and how engineering review remained under my
+   control.
+
+
 # Veridian Payments Integration Service
 
 Veridian Payments is a self-directed portfolio proof of concept (POC) for a
@@ -128,13 +141,4 @@ script is available as `run-tests.ps1` for PowerShell. See
 [`Veridian_Payments/SOLUTION.md`](Veridian_Payments/SOLUTION.md) for
 configuration, test, and database inspection instructions.
 
-## Further reading
 
-1. [`Veridian_Payments/SOLUTION.md`](Veridian_Payments/SOLUTION.md) describes
-   the requirements, architecture, payment flow, testing, and operational
-   trade-offs.
-2. [`docs/Design_Rationale.md`](docs/Design_Rationale.md) explains the main
-   design decisions and their risks.
-3. [`docs/AI_Code_Use_Rationale.md`](docs/AI_Code_Use_Rationale.md) explains
-   the AI-assisted workflow and how engineering review remained under my
-   control.
