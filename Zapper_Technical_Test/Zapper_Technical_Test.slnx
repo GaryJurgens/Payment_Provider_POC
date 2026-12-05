@@ -1,6 +1,0 @@
-<Solution>
-  <Project Path="AcmeStub/AcmeStub.csproj" />
-  <Project Path="Payments.LiveTests/Payments.LiveTests.csproj" />
-  <Project Path="Payments.Tests/Payments.Tests.csproj" />
-  <Project Path="Zapper_Technical_Test.csproj" />
-</Solution>
