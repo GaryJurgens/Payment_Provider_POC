@@ -1,14 +1,19 @@
 # Solution
 
-This is a self-directed portfolio project. It implements a payment integration
-service for **Veridian Pay**, a fictional payments company. The scenario is
-modelled on a real-world payment integration brief: a merchant app talks to a
-card payment provider (the fictional "Acme Pay") through a service that I
-designed and built end to end.
+This project began as a technical assignment. I have developed it into a
+detailed portfolio example that demonstrates how I approach payment-system
+requirements, architecture, validation, failure handling, and testing.
 
-I wrote this project to practise the hard parts of payment engineering:
-idempotency, state machines, reconciliation, and resilience. All names, IDs,
-and data are fictional.
+It models a payment integration for **Veridian Pay**, a fictional company,
+using the fictional **Acme Pay** provider. A merchant application creates
+payment orders; the service submits them, tracks their lifecycle, and resolves
+uncertain outcomes. The provider is a local stub, not a live payment network.
+All company names, IDs, and data are fictional.
+
+The core engineering challenge is preserving correct payment state when
+requests are retried, callbacks are duplicated or out of order, and provider
+responses time out. The implementation and tests focus on idempotency, payment
+state transitions, reconciliation, callback validation, and resilience.
 
 The solution focuses on the risks that matter most in a payment system:
 
