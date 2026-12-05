@@ -1,8 +1,9 @@
 # Veridian Payments Integration Service: Design Rationale
 
-Veridian Pay is a fictional company. This project is a self-directed portfolio
-exercise. This document records the main technical decisions, the reasons for
-them, and their benefits.
+Veridian Pay is fictional. This self-directed portfolio proof of concept
+(POC) develops a payment-integration brief into a testable product-style
+scenario. This document records the main decisions, their reasons, benefits,
+and remaining risks.
 
 ## 1. Purpose and scope
 
@@ -35,8 +36,9 @@ and regression tests.
 ### 2.2 FastEndpoints
 
 FastEndpoints is an endpoint-focused alternative to controllers and to .NET
-Minimal APIs. Each endpoint is one use case. It defines the route and
-contract, validates the request, and calls an application service.
+Minimal APIs. Each endpoint is one use case. It defines the route and request
+contract, then delegates business validation and workflow to an application
+service.
 
 Benefits:
 
@@ -45,6 +47,10 @@ Benefits:
 - Clean separation of HTTP handling from business rules.
 - Services can be tested without starting a web server.
 - Standard ASP.NET Core dependency injection.
+
+The trade-off is a dedicated endpoint type for each operation. For this
+focused API, that keeps each route and its HTTP behaviour easy to find without
+putting payment rules in the endpoint.
 
 ### 2.3 Application services, EF Core, and Unit of Work
 
@@ -92,6 +98,17 @@ This table records each lifecycle event and its transaction identifiers. It:
 
 Principle: process each unique payment event once, and keep its history.
 
+### 2.7 Why Switch callbacks are separate
+
+Payment Advice communicates the result of the original authorisation request.
+Switch events communicate later financial adjustments, such as reversals and
+refunds. They have a separate payload, signature, event identifier, and
+correlation path. A signed Switch event is matched to the original payment by
+retrieval reference number, then validated for approval, currency, event type,
+and legal state transition. Keeping the event sources distinct preserves
+meaning and audit history. It also handles the risk that a reversal or refund
+arrives more than once or before an earlier notification.
+
 ## 3. Idempotency and concurrency
 
 Idempotency means that repeating the same logical request does not create a
@@ -134,15 +151,20 @@ several instances, each has its own state.
 
 ### 5.1 Rate limiting and HTTP 429
 
-The outbound HTTP client limits concurrency and request rate. It follows
-provider guidance such as the `Retry-After` header and uses a bounded retry
+The outbound HTTP client uses a token bucket configured by default for 18
+requests per second, below the provider's stated 20 requests per second
+account limit. It also uses a bounded queue. After HTTP 429, it follows
+provider guidance such as the `Retry-After` header and applies a bounded retry
 policy to avoid retry storms. This reduces HTTP 429 responses and protects
-both sides. A shared limit is needed if the provider applies one quota to the
-whole merchant account.
+both sides. The current limiter is process-local; a shared limit is needed if
+the provider applies one quota to the whole merchant account.
 
-A timeout does not prove the payment failed. The service keeps the original
-`TransactionId` for retries and reconciliation. It never submits a new payment
-with a different ID.
+A 429 response means that attempt was rejected for capacity, while a timeout
+does not prove the payment failed. The service keeps the original
+`TransactionId` for bounded 429 retries and reconciliation. Before production,
+verify the provider's idempotency contract; a stable ID alone does not make
+every retry safe. The service never resolves an uncertain payment by
+submitting a new payment with a different ID.
 
 ## 6. Timeouts and reconciliation
 
@@ -249,6 +271,7 @@ the provider cancelled the transaction.
 | Explicit state transitions | Events repeat or arrive out of order | Consistent history |
 | Circuit breaker | Acme can fail or slow down | Fail fast, protect resources |
 | Rate limiter | Provider capacity is finite | Fewer HTTP 429 responses |
+| Separate Payment Advice and Switch flows | Authorisation outcomes differ from later reversals and refunds | Correct event meaning and auditable corrections |
 | Secrets Manager and IAM roles | Credentials are secrets | No embedded keys, least privilege |
 | Failure-focused tests | Risk lives in edge cases | Regression protection |
 | Container deployment | Consistent runtime | Repeatable builds |

@@ -374,6 +374,12 @@ namespace Veridian_Payments.Payments.Application.Services
             if (!Guid.TryParse(request.AppPaymentId, out var appPaymentId) || appPaymentId == Guid.Empty)
                 throw new ArgumentException("AppPaymentId must be a valid GUID.");
 
+            if (!string.IsNullOrWhiteSpace(request.Channel) &&
+                request.Channel.Trim() is not ("App" or "Web" or "POS"))
+            {
+                throw new ArgumentException("Channel must be App, Web, or POS.");
+            }
+
             return appPaymentId;
         }
 
